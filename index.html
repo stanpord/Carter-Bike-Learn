@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>KX85 Shop — Maintenance Trainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet" />
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+  :root {
+    --bg: #0b0e11;
+    --surface: #12161c;
+    --surface-2: #171c23;
+    --line: #232b34;
+    --ink: #e8edf2;
+    --muted: #a7b3bf;
+    --lime: #7ce800;
+    --lime-dim: #4f9403;
+    --amber: #ffb224;
+    --red: #ff5d5d;
+    --blue: #3d8bff;
+    --radius: 10px;
+    --z-hud: 10;
+    --z-banner: 20;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  #canvas-wrap { position: fixed; inset: 0; }
+  #canvas-wrap canvas { display: block; touch-action: none; }
+  #root { position: fixed; inset: 0; pointer-events: none; z-index: var(--z-hud); }
+
+  /* ── Top bar ─────────────────────────────── */
+  .topbar {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px;
+    pointer-events: none;
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand h1 {
+    font-family: "Barlow Condensed", system-ui, sans-serif;
+    font-weight: 700; font-size: 26px; letter-spacing: 0.02em;
+    text-transform: uppercase; color: var(--ink);
+  }
+  .brand h1 em { font-style: normal; color: var(--lime); }
+  .brand .sub { font-size: 12px; color: var(--muted); }
+  .progress { display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+  .prog-dot {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 1.5px solid var(--line); background: var(--surface);
+    display: grid; place-items: center;
+    font-size: 12px; font-weight: 700; color: var(--muted);
+    transition: all 200ms ease-out;
+  }
+  .prog-dot.done { background: var(--lime); border-color: var(--lime); color: #0a1400; }
+
+  /* ── Module panel ────────────────────────── */
+  .panel {
+    position: absolute; left: 16px; top: 68px;
+    width: 264px;
+    display: flex; flex-direction: column; gap: 8px;
+    pointer-events: auto;
+  }
+  .mod-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    cursor: pointer;
+    text-align: left;
+    color: var(--ink);
+    font: inherit;
+    transition: border-color 150ms ease-out, background 150ms ease-out;
+    width: 100%;
+  }
+  .mod-card:hover { border-color: var(--lime-dim); background: var(--surface-2); }
+  .mod-card:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+  .mod-card.active { border-color: var(--lime); background: var(--surface-2); }
+  .mod-card[disabled] { opacity: 0.55; cursor: default; }
+  .mod-head { display: flex; align-items: center; gap: 9px; }
+  .mod-head svg { flex: none; }
+  .mod-head .name { font-weight: 600; font-size: 14px; flex: 1; }
+  .badge {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.06em;
+    padding: 2px 7px; border-radius: 99px;
+    background: var(--line); color: var(--muted);
+  }
+  .badge.done { background: var(--lime); color: #0a1400; }
+  .badge.now { background: var(--amber); color: #241600; }
+  .mod-spec { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .mod-spec b { color: var(--ink); font-weight: 600; }
+
+  /* ── Instruction bar ─────────────────────── */
+  .instruct {
+    position: absolute; left: 50%; bottom: 18px;
+    transform: translateX(-50%);
+    width: min(680px, calc(100vw - 32px));
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 18px;
+    pointer-events: auto;
+    box-shadow: 0 6px 8px rgba(0,0,0,0.35);
+  }
+  .instruct .step-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--lime); text-transform: uppercase; margin-bottom: 4px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .instruct .msg { font-size: 15px; color: var(--ink); text-wrap: pretty; }
+  .instruct .msg b { color: var(--lime); }
+  .instruct .msg .warn { color: var(--amber); font-weight: 600; }
+  .counter {
+    margin-top: 10px; display: flex; align-items: center; gap: 12px;
+  }
+  .counter .ml {
+    font-family: "Barlow Condensed", system-ui, sans-serif;
+    font-size: 34px; font-weight: 700; color: var(--lime);
+    font-variant-numeric: tabular-nums; line-height: 1;
+  }
+  .counter .ml small { font-size: 16px; color: var(--muted); font-weight: 600; }
+  .meter { flex: 1; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .meter > div { height: 100%; background: var(--lime); border-radius: 99px; transition: width 250ms ease-out; }
+  .meter > div.over { background: var(--red); }
+  .btn-row { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    font: inherit; font-weight: 600; font-size: 13px;
+    padding: 8px 16px; border-radius: 8px; cursor: pointer;
+    border: 1px solid transparent;
+    transition: filter 120ms ease-out;
+  }
+  .btn:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+  .btn.primary { background: var(--lime); color: #0a1400; }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
+  .btn.ghost:hover { color: var(--ink); border-color: var(--muted); }
+
+  /* ── Pre-ride checklist chips ────────────── */
+  .checks { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .check-chip {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 600;
+    padding: 5px 11px; border-radius: 99px;
+    background: var(--surface-2); border: 1px solid var(--line); color: var(--muted);
+  }
+  .check-chip.ok { border-color: var(--lime); color: var(--lime); }
+
+  /* ── Utility corner buttons ──────────────── */
+  .corner {
+    position: absolute; right: 16px; bottom: 18px;
+    display: flex; flex-direction: column; gap: 8px;
+    pointer-events: auto;
+  }
+  .icon-btn {
+    width: 40px; height: 40px; border-radius: 10px;
+    background: var(--surface); border: 1px solid var(--line);
+    color: var(--muted); cursor: pointer; display: grid; place-items: center;
+    transition: color 150ms ease-out, border-color 150ms ease-out;
+  }
+  .icon-btn:hover { color: var(--lime); border-color: var(--lime-dim); }
+
+  /* ── Completion banner ───────────────────── */
+  .banner {
+    position: absolute; top: 72px; left: 50%; transform: translateX(-50%);
+    background: var(--lime); color: #0a1400;
+    font-weight: 700; font-size: 15px;
+    padding: 12px 24px; border-radius: 10px;
+    pointer-events: auto; z-index: var(--z-banner);
+    animation: drop 500ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes drop { from { opacity: 0; transform: translate(-50%, -14px); } }
+
+  .hint {
+    position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; color: var(--muted); pointer-events: none;
+    background: rgba(11,14,17,0.7); padding: 4px 12px; border-radius: 99px;
+  }
+
+  @media (max-width: 860px) {
+    .panel {
+      left: 0; right: 0; top: 58px; width: auto;
+      flex-direction: row; overflow-x: auto; padding: 0 12px 6px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .mod-card { min-width: 210px; }
+    .mod-spec { display: none; }
+    .brand .sub { display: none; }
+    .instruct { bottom: 10px; padding: 12px 14px; }
+    .hint { display: none; }
+    .corner { bottom: auto; top: 120px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .banner { animation: none; }
+    * { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div id="canvas-wrap"></div>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, useCallback } = React;
+const RM = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const D = (ms) => (RM ? Math.min(ms, 80) : ms); // squash durations for reduced motion
+
+/* ════════════════════════════════════════════════════════════════
+   PART 1 — THREE.JS SCENE
+   ════════════════════════════════════════════════════════════════ */
+
+const C = {
+  lime: 0x3fb400,
+  limeGlow: 0x7ce800,
+  frame: 0x2b323a,
+  engine: 0xbfc6cc,
+  engineDark: 0x878e94,
+  pipe: 0x9aa1a8,
+  silencer: 0x5f666d,
+  tire: 0x121416,
+  rim: 0x111315,
+  seat: 0x14181c,
+  chain: 0x484f56,
+  sprocket: 0x8b939a,
+  fork: 0xd0d6da,
+  forkLower: 0x22272c,
+  oil: 0x2a1a06,
+  filterDirty: 0x5c4426,
+  filterClean: 0xd9cf9e,
+  grease: 0x2f7dff,
+  plateWhite: 0xe9edf0,
+  stand: 0x181c21,
+  floor: 0x0d1014,
+};
+
+// Facts shown when free-clicking parts outside a module
+const PART_FACTS = {
+  engine:   "That's the engine: an 84cc liquid-cooled 2-stroke. It revs to the moon.",
+  pipe:     "The expansion chamber. Its shape bounces pressure waves back to stuff more charge into the cylinder. Free horsepower.",
+  radiator: "The radiator keeps the engine cool. Bent fins = hot engine. Straighten them gently with a flat screwdriver.",
+  forks:    "Front forks. Wipe the tubes after every ride so grit doesn't chew up the seals.",
+  chain:    "The drive chain. Keep it lubed and at 3 fingers of slack. A dry, loose chain rattles, chews up sprockets, and can derail.",
+  seat:     "The seat pops off to reach the airbox underneath.",
+  tank:     "Fuel tank. This bike drinks premix: gas mixed with 2-stroke oil at 32:1.",
+  frontTire: "Front tire: 70/100-17. Run about 14.5 PSI.",
+  rearTire:  "Rear tire: 90/100-14. It hooks up best around 14.5 PSI too.",
+  clutchCover: "The clutch cover. The transmission oil fill plug lives here.",
+  drainBolt: "The 12mm transmission drain bolt. Open it only over a drain pan.",
+  fillPlug:  "The oil fill plug on the clutch cover.",
+  radCap:    "Radiator cap. NEVER open it hot. Steam burns are no joke.",
+  airFilter: "The foam air filter. A 2-stroke that breathes dirt wears out fast.",
+  airbox: "The airbox. It feeds the carb clean air through the foam filter.",
+  shock:    "Rear shock. It soaks up landings so your spine doesn't have to.",
+};
+
+function makeScene(container, emit) {
+  /* ── Renderer / camera / controls ── */
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0e11);
+  scene.fog = new THREE.Fog(0x0b0e11, 7, 14);
+
+  const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.05, 60);
+  const startZoom = camera.aspect < 1 ? Math.min(1.9, 0.95 / camera.aspect) : 1;
+  camera.position.set(1.9 * startZoom, 0.95 * startZoom, 2.1 * startZoom);
+
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, 0.5, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.enablePan = false;
+  controls.minDistance = 0.5;
+  controls.maxDistance = 4.5;
+  controls.maxPolarAngle = Math.PI * 0.52;
+
+  /* ── Studio environment map (fake softboxes → reflections) ── */
+  {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const env = new THREE.Scene();
+    env.background = new THREE.Color(0x0e1114);
+    const soft = (w, h, x, y, z, ry, b) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(b, b, b) })
+      );
+      m.position.set(x, y, z); m.rotation.y = ry; env.add(m);
+    };
+    soft(6, 3, 0, 4, -5, 0, 1.2);       // big overhead-back key box
+    soft(3, 4, -6, 2, 0, Math.PI / 2, 0.55); // left fill
+    soft(3, 4, 6, 2, 0, -Math.PI / 2, 0.3);  // right fill
+    soft(8, 1, 0, -2, 5, Math.PI, 0.12);     // floor bounce
+    scene.environment = pmrem.fromScene(env, 0.04).texture;
+    pmrem.dispose();
+  }
+
+  /* ── Lighting rig: key / fill / rim ── */
+  scene.add(new THREE.HemisphereLight(0x39434d, 0x0b0d0f, 0.28));
+
+  const key = new THREE.DirectionalLight(0xfff4e0, 1.15);
+  key.position.set(3, 4.5, 2.5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.left = -2; key.shadow.camera.right = 2;
+  key.shadow.camera.top = 2; key.shadow.camera.bottom = -2;
+  key.shadow.bias = -0.0004;
+  key.shadow.radius = 4;
+  scene.add(key);
+
+  const fill = new THREE.DirectionalLight(0x9dc4ee, 0.22);
+  fill.position.set(-3.5, 2, -1.5);
+  scene.add(fill);
+
+  const rim = new THREE.DirectionalLight(0xd9ffd0, 0.5);
+  rim.position.set(-1.5, 3, -3.5);
+  scene.add(rim);
+
+  /* ── Floor ── */
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x080a0d, roughness: 0.97, metalness: 0.02 });
+  floorMat.envMapIntensity = 0.06;
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(7, 48), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  /* ── Material helpers ── */
+  const M = {
+    frame: new THREE.MeshStandardMaterial({ color: C.frame, metalness: 0.65, roughness: 0.4 }),
+    engine: new THREE.MeshStandardMaterial({ color: C.engine, metalness: 0.92, roughness: 0.26 }),
+    engineDark: new THREE.MeshStandardMaterial({ color: C.engineDark, metalness: 0.85, roughness: 0.38 }),
+    lime: new THREE.MeshPhysicalMaterial({ color: C.lime, metalness: 0.1, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.12 }),
+    pipe: new THREE.MeshStandardMaterial({ color: C.pipe, metalness: 0.9, roughness: 0.32 }),
+    silencer: new THREE.MeshStandardMaterial({ color: C.silencer, metalness: 0.6, roughness: 0.5 }),
+    tire: new THREE.MeshStandardMaterial({ color: C.tire, roughness: 0.95, metalness: 0 }),
+    rim: new THREE.MeshStandardMaterial({ color: C.rim, metalness: 0.8, roughness: 0.35 }),
+    seat: new THREE.MeshStandardMaterial({ color: C.seat, roughness: 0.9, metalness: 0.05, transparent: true }),
+    chain: new THREE.MeshStandardMaterial({ color: C.chain, metalness: 0.9, roughness: 0.4 }),
+    sprocket: new THREE.MeshStandardMaterial({ color: C.sprocket, metalness: 0.95, roughness: 0.3 }),
+    fork: new THREE.MeshStandardMaterial({ color: C.fork, metalness: 0.95, roughness: 0.18 }),
+    forkLower: new THREE.MeshStandardMaterial({ color: C.forkLower, metalness: 0.5, roughness: 0.5 }),
+    plate: new THREE.MeshStandardMaterial({ color: C.plateWhite, roughness: 0.4, metalness: 0.05 }),
+    stand: new THREE.MeshStandardMaterial({ color: C.stand, roughness: 0.8, metalness: 0.2 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x1b2025, roughness: 0.7, metalness: 0.3 }),
+  };
+
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+  // Oversized invisible hit zones so small parts are easy to click.
+  // material.visible=false renders nothing but still raycasts; castShadow stays off.
+  const invisMat = new THREE.MeshBasicMaterial({ visible: false });
+  function hitZone(parent, id, w, h, d, x = 0, y = 0, z = 0) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), invisMat);
+    p.position.set(x, y, z);
+    p.userData.hit = id;
+    parent.add(p);
+  }
+
+  function mesh(geo, mat, x = 0, y = 0, z = 0, shadow = true) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = shadow;
+    m.receiveShadow = shadow;
+    return m;
+  }
+  // Tube between two points
+  function tube(p1, p2, r, mat) {
+    const dir = V3(...p2).sub(V3(...p1));
+    const len = dir.length();
+    const m = mesh(new THREE.CylinderGeometry(r, r, len, 12), mat);
+    m.position.copy(V3(...p1).add(V3(...p2)).multiplyScalar(0.5));
+    m.quaternion.setFromUnitVectors(V3(0, 1, 0), dir.normalize());
+    return m;
+  }
+
+  /* ── The bike ── */
+  const bike = new THREE.Group();
+  bike.position.y = 0.03; // lifted on the stand
+  scene.add(bike);
+  const parts = {}; // id → mesh/group for interaction
+
+  // Stand (under frame cradle, rear of engine)
+  const stand = mesh(new THREE.BoxGeometry(0.22, 0.27, 0.2), M.stand, -0.16, 0.115, 0);
+  scene.add(stand);
+
+  /* Frame: dark slate tubes */
+  const fr = new THREE.Group();
+  const F = [
+    [[0.40, 0.82, 0], [0.05, 0.64, 0], 0.021],   // backbone
+    [[0.40, 0.79, 0], [0.14, 0.46, 0], 0.019],   // downtube
+    [[0.14, 0.46, 0.05], [-0.13, 0.30, 0.05], 0.014],  // cradle R
+    [[0.14, 0.46, -0.05], [-0.13, 0.30, -0.05], 0.014], // cradle L
+    [[-0.13, 0.30, 0.05], [-0.15, 0.55, 0.045], 0.016], // rear upright R
+    [[-0.13, 0.30, -0.05], [-0.15, 0.55, -0.045], 0.016],
+    [[0.05, 0.64, 0.04], [-0.55, 0.665, 0.055], 0.012],  // subframe rail R
+    [[0.05, 0.64, -0.04], [-0.55, 0.665, -0.055], 0.012],
+    [[-0.15, 0.55, 0.045], [-0.55, 0.665, 0.055], 0.011], // subframe brace R
+    [[-0.15, 0.55, -0.045], [-0.55, 0.665, -0.055], 0.011],
+    [[0.05, 0.64, 0], [-0.14, 0.42, 0], 0.018],  // shock tower spar
+  ];
+  F.forEach(([a, b, r]) => fr.add(tube(a, b, r, M.frame)));
+  // steering head
+  const head = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 14), M.frame, 0.415, 0.83, 0);
+  head.rotation.z = -0.42;
+  fr.add(head);
+  bike.add(fr);
+
+  /* Engine: metallic block cluster */
+  const eng = new THREE.Group();
+  const cases1 = mesh(new THREE.BoxGeometry(0.26, 0.2, 0.19), M.engine, -0.02, 0.40, 0);
+  const cases2 = mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.19, 20), M.engine, -0.1, 0.40, 0);
+  cases2.rotation.x = Math.PI / 2;
+  const cyl = mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.15, 16), M.engineDark, 0.03, 0.56, 0);
+  cyl.rotation.z = -0.12;
+  const cylHead = mesh(new THREE.CylinderGeometry(0.075, 0.068, 0.055, 16), M.engine, 0.045, 0.655, 0);
+  cylHead.rotation.z = -0.12;
+  const plugCap = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.04, 10), M.dark, 0.05, 0.70, 0);
+  eng.add(cases1, cases2, cyl, cylHead, plugCap);
+
+  // Clutch cover (right side) — its own material so it can glow
+  const covMat = M.engine.clone();
+  const clutchCover = mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.024, 24), covMat, -0.02, 0.40, 0.107);
+  clutchCover.rotation.x = Math.PI / 2;
+  clutchCover.userData.hit = "clutchCover";
+  eng.add(clutchCover);
+  parts.clutchCover = clutchCover;
+
+  // Oil FILL plug on the clutch cover
+  const fillMat = new THREE.MeshStandardMaterial({ color: 0xd8dee2, metalness: 0.9, roughness: 0.3 });
+  const fillPlug = mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.02, 6), fillMat, 0.035, 0.455, 0.115);
+  fillPlug.rotation.x = Math.PI / 2;
+  fillPlug.userData.hit = "fillPlug";
+  hitZone(fillPlug, "fillPlug", 0.06, 0.05, 0.06);
+  eng.add(fillPlug);
+  parts.fillPlug = fillPlug;
+
+  // 12mm DRAIN bolt on the bottom of the cases
+  const drainMat = new THREE.MeshStandardMaterial({ color: 0xd8dee2, metalness: 0.9, roughness: 0.3 });
+  const drainBolt = mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.03, 6), drainMat, 0.06, 0.283, 0.042);
+  drainBolt.userData.hit = "drainBolt";
+  hitZone(drainBolt, "drainBolt", 0.065, 0.075, 0.065);
+  eng.add(drainBolt);
+  parts.drainBolt = drainBolt;
+  const drainHome = drainBolt.position.clone();
+
+  // Kickstart lever (right side)
+  const kick = new THREE.Group();
+  kick.add(tube([0, 0, 0], [0.02, 0.16, 0.03], 0.009, M.engineDark));
+  kick.add(tube([0.02, 0.16, 0.03], [0.09, 0.17, 0.03], 0.008, M.dark));
+  kick.position.set(-0.12, 0.36, 0.1);
+  eng.add(kick);
+  // Footpegs
+  eng.add(tube([-0.06, 0.305, 0.1], [-0.06, 0.305, 0.19], 0.011, M.dark));
+  eng.add(tube([-0.06, 0.305, -0.1], [-0.06, 0.305, -0.19], 0.011, M.dark));
+  eng.traverse((o) => { if (!o.userData.hit) o.userData.hit = o.userData.hit || "engine"; });
+  fillPlug.userData.hit = "fillPlug"; drainBolt.userData.hit = "drainBolt"; clutchCover.userData.hit = "clutchCover";
+  bike.add(eng);
+  parts.engine = eng;
+
+  /* Expansion chamber + silencer */
+  const pipeCurve = new THREE.CatmullRomCurve3([
+    V3(0.09, 0.545, 0.02), V3(0.17, 0.48, 0.055), V3(0.20, 0.38, 0.085),
+    V3(0.05, 0.325, 0.115), V3(-0.18, 0.335, 0.115), V3(-0.38, 0.40, 0.10), V3(-0.48, 0.46, 0.09),
+  ]);
+  const pipe = mesh(new THREE.TubeGeometry(pipeCurve, 48, 0.041, 12), M.pipe);
+  pipe.userData.hit = "pipe";
+  const silencer = tube([-0.48, 0.46, 0.09], [-0.72, 0.50, 0.085], 0.032, M.silencer);
+  silencer.userData.hit = "pipe";
+  bike.add(pipe, silencer);
+  parts.pipe = pipe;
+
+  /* Wheels: knobby tires */
+  function wheel(x, y, rTire, rTube, id) {
+    const g = new THREE.Group();
+    const tire = mesh(new THREE.TorusGeometry(rTire, rTube, 14, 36), M.tire);
+    tire.userData.hit = id;
+    g.add(tire);
+    // knobs
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      const k = mesh(new THREE.BoxGeometry(0.017, 0.015, rTube * 2.0), M.tire, Math.cos(a) * (rTire + rTube * 0.85), Math.sin(a) * (rTire + rTube * 0.85), 0);
+      k.rotation.z = a + Math.PI / 2;
+      k.userData.hit = id;
+      g.add(k);
+    }
+    const rim = mesh(new THREE.TorusGeometry(rTire - rTube - 0.02, 0.014, 8, 30), M.rim);
+    rim.userData.hit = id;
+    g.add(rim);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      g.add(tube([0, 0, 0.008], [Math.cos(a) * (rTire - rTube - 0.02), Math.sin(a) * (rTire - rTube - 0.02), 0.004], 0.0035, M.rim));
+      g.add(tube([0, 0, -0.008], [Math.cos(a + 0.35) * (rTire - rTube - 0.02), Math.sin(a + 0.35) * (rTire - rTube - 0.02), -0.004], 0.0035, M.rim));
+    }
+    const hub = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.07, 14), M.rim);
+    hub.rotation.x = Math.PI / 2;
+    g.add(hub);
+    g.position.set(x, y, 0);
+    g.traverse((o) => { o.userData.hit = o.userData.hit || id; });
+    return g;
+  }
+  const frontWheel = wheel(0.62, 0.30, 0.25, 0.043, "frontTire");
+  const rearWheel = wheel(-0.62, 0.285, 0.225, 0.054, "rearTire");
+  bike.add(frontWheel, rearWheel);
+  parts.frontTire = frontWheel;
+  parts.rearTire = rearWheel;
+  // brake disc front
+  const disc = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.005, 28), M.sprocket, 0.62, 0.30, 0.055);
+  disc.rotation.x = Math.PI / 2;
+  bike.add(disc);
+
+  /* Forks + bars */
+  const forks = new THREE.Group();
+  [-0.058, 0.058].forEach((z) => {
+    forks.add(tube([0.455, 0.88, z], [0.545, 0.60, z], 0.0165, M.fork));
+    forks.add(tube([0.545, 0.60, z], [0.62, 0.31, z], 0.021, M.forkLower));
+  });
+  forks.add(tube([0.45, 0.865, -0.06], [0.45, 0.865, 0.06], 0.02, M.dark)); // top clamp
+  forks.add(tube([0.475, 0.795, -0.06], [0.475, 0.795, 0.06], 0.02, M.dark)); // bottom clamp
+  // handlebar
+  forks.add(tube([0.43, 0.915, -0.28], [0.43, 0.915, 0.28], 0.011, M.dark));
+  forks.add(tube([0.43, 0.915, -0.28], [0.41, 0.90, -0.30], 0.014, M.seat));
+  forks.add(tube([0.43, 0.915, 0.28], [0.41, 0.90, 0.30], 0.014, M.seat));
+  forks.traverse((o) => { o.userData.hit = "forks"; });
+  bike.add(forks);
+  parts.forks = forks;
+
+  // Front number plate
+  const plate = mesh(new THREE.BoxGeometry(0.015, 0.16, 0.15), M.plate, 0.475, 0.80, 0);
+  plate.rotation.z = -0.35;
+  bike.add(plate);
+
+  /* Swingarm + shock */
+  const swing = new THREE.Group();
+  swing.add(tube([-0.16, 0.375, 0.055], [-0.62, 0.30, 0.055], 0.016, M.engineDark));
+  swing.add(tube([-0.16, 0.375, -0.055], [-0.62, 0.30, -0.055], 0.016, M.engineDark));
+  swing.add(tube([-0.62, 0.30, -0.055], [-0.62, 0.30, 0.055], 0.013, M.engineDark));
+  bike.add(swing);
+  const shockG = new THREE.Group();
+  shockG.add(tube([-0.10, 0.615, 0], [-0.26, 0.40, 0], 0.017, M.dark));
+  for (let i = 0; i < 7; i++) {
+    const t = 0.18 + i * 0.09;
+    const p = V3(-0.10, 0.615, 0).lerp(V3(-0.26, 0.40, 0), t);
+    const coil = mesh(new THREE.TorusGeometry(0.032, 0.006, 8, 16), M.engineDark, p.x, p.y, p.z);
+    coil.quaternion.setFromUnitVectors(V3(0, 0, 1), V3(-0.16, -0.215, 0).normalize());
+    shockG.add(coil);
+  }
+  shockG.traverse((o) => { o.userData.hit = "shock"; });
+  bike.add(shockG);
+  parts.shock = shockG;
+
+  /* Chain + sprockets (left side, z−) */
+  const rearSpk = mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.008, 30), M.sprocket, -0.62, 0.285, -0.075);
+  rearSpk.rotation.x = Math.PI / 2;
+  const frontSpk = mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.01, 16), M.sprocket, -0.13, 0.41, -0.105);
+  frontSpk.rotation.x = Math.PI / 2;
+  bike.add(rearSpk, frontSpk);
+  const chainCurve = new THREE.CatmullRomCurve3([
+    V3(-0.13, 0.452, -0.095), V3(-0.37, 0.435, -0.095), V3(-0.62, 0.390, -0.095),
+    V3(-0.715, 0.285, -0.095), V3(-0.62, 0.180, -0.095),
+    V3(-0.40, 0.205, -0.095), V3(-0.25, 0.245, -0.095), V3(-0.13, 0.368, -0.095), V3(-0.085, 0.41, -0.095),
+  ], true);
+  const chainMat = M.chain.clone();
+  const chain = mesh(new THREE.TubeGeometry(chainCurve, 90, 0.0085, 8), chainMat);
+  chain.userData.hit = "chain";
+  bike.add(chain);
+  parts.chain = chain;
+
+  /* Radiators + cap */
+  const radG = new THREE.Group();
+  [-1, 1].forEach((s) => {
+    const r = mesh(new THREE.BoxGeometry(0.035, 0.15, 0.10), M.dark, 0.285, 0.585, s * 0.085);
+    r.rotation.y = s * 0.45;
+    // core fins suggestion
+    const core = mesh(new THREE.BoxGeometry(0.012, 0.125, 0.082), M.engineDark, 0.285 + (s * -0.012), 0.585, s * 0.088);
+    core.rotation.y = s * 0.45;
+    radG.add(r, core);
+  });
+  radG.traverse((o) => { o.userData.hit = "radiator"; });
+  const capMat = new THREE.MeshStandardMaterial({ color: 0xc9cfd4, metalness: 0.85, roughness: 0.3 });
+  const radCap = mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.018, 14), capMat, 0.268, 0.672, -0.088);
+  radCap.userData.hit = "radCap";
+  hitZone(radCap, "radCap", 0.06, 0.055, 0.06);
+  radG.add(radCap);
+  bike.add(radG);
+  parts.radiator = radG;
+  parts.radCap = radCap;
+
+  /* Bodywork: lime tank, shrouds, fenders, side panels */
+  const body = new THREE.Group();
+  const tank = mesh(new THREE.SphereGeometry(0.14, 20, 14), M.lime, 0.13, 0.69, 0);
+  tank.scale.set(1.35, 0.68, 0.92);
+  tank.userData.hit = "tank";
+  body.add(tank);
+  const capFuel = mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 12), M.dark, 0.14, 0.767, 0);
+  body.add(capFuel);
+  [-1, 1].forEach((s) => {
+    const shroud = mesh(new THREE.BoxGeometry(0.24, 0.145, 0.014), M.lime, 0.235, 0.615, s * 0.122);
+    shroud.rotation.set(s * 0.14, s * 0.24, -0.16);
+    shroud.userData.hit = "radiator";
+    body.add(shroud);
+    const sidePanel = mesh(new THREE.BoxGeometry(0.17, 0.11, 0.012), M.lime, -0.47, 0.56, s * 0.088);
+    sidePanel.rotation.set(0, s * -0.12, 0.28);
+    body.add(sidePanel);
+  });
+  // Fenders. Cylinder axis rotated onto Z, so theta: 0 = bottom, PI/2 = front, PI = top, 1.5PI = rear
+  const fenderMat = new THREE.MeshPhysicalMaterial({ color: C.lime, metalness: 0.1, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.12, side: THREE.DoubleSide });
+  const fFender = mesh(new THREE.CylinderGeometry(0.325, 0.325, 0.14, 24, 1, true, Math.PI * 0.42, Math.PI * 0.72), fenderMat, 0.62, 0.345, 0);
+  fFender.rotation.x = Math.PI / 2;
+  body.add(fFender);
+  const rFender = mesh(new THREE.CylinderGeometry(0.305, 0.305, 0.13, 24, 1, true, Math.PI * 0.98, Math.PI * 0.38), fenderMat, -0.64, 0.32, 0);
+  rFender.rotation.x = Math.PI / 2;
+  body.add(rFender);
+  // Rear fender tail: flat plate continuing the seat line up and back
+  const tail = mesh(new THREE.BoxGeometry(0.26, 0.012, 0.13), fenderMat, -0.68, 0.72, 0);
+  tail.rotation.z = -0.22;
+  body.add(tail);
+  bike.add(body);
+  parts.tank = tank;
+
+  /* Seat (removable) */
+  const seatMat = M.seat;
+  const seat = new THREE.Group();
+  const seatTop = mesh(new THREE.BoxGeometry(0.56, 0.05, 0.13), seatMat, 0, 0, 0);
+  seatTop.rotation.z = 0.045;
+  const seatHump = mesh(new THREE.BoxGeometry(0.16, 0.035, 0.12), seatMat, 0.22, 0.035, 0);
+  seat.add(seatTop, seatHump);
+  seat.position.set(-0.235, 0.735, 0);
+  seat.traverse((o) => { o.userData.hit = "seat"; });
+  bike.add(seat);
+  parts.seat = seat;
+  const seatHome = seat.position.clone();
+
+  /* Airbox + foam filter (hidden by seat) */
+  const airboxMat = M.dark.clone();
+  const airbox = mesh(new THREE.BoxGeometry(0.17, 0.13, 0.15), airboxMat, -0.36, 0.585, 0);
+  airbox.userData.hit = "airbox";
+  bike.add(airbox);
+  parts.airbox = airbox;
+  const filterG = new THREE.Group();
+  const filtMat = new THREE.MeshStandardMaterial({ color: C.filterDirty, roughness: 0.95 });
+  const dome = mesh(new THREE.SphereGeometry(0.062, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), filtMat);
+  const rimLip = mesh(new THREE.TorusGeometry(0.06, 0.012, 10, 24), filtMat, 0, 0.002, 0);
+  rimLip.rotation.x = Math.PI / 2;
+  const greaseMat = new THREE.MeshStandardMaterial({ color: C.grease, roughness: 0.3, metalness: 0.1, transparent: true, opacity: 0 });
+  const greaseRing = mesh(new THREE.TorusGeometry(0.061, 0.0135, 10, 24), greaseMat, 0, -0.002, 0, false);
+  greaseRing.rotation.x = Math.PI / 2;
+  const cage = mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.05, 10, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x777f86, metalness: 0.9, roughness: 0.35, wireframe: true }), 0, 0.02, 0);
+  filterG.add(dome, rimLip, greaseRing, cage);
+  hitZone(filterG, "airFilter", 0.16, 0.13, 0.16, 0, 0.03, 0);
+  filterG.position.set(-0.36, 0.618, 0);
+  filterG.traverse((o) => { o.userData.hit = "airFilter"; });
+  bike.add(filterG);
+  parts.airFilter = filterG;
+  const filterHome = filterG.position.clone();
+
+  /* ── Service props ── */
+  // Drain pan
+  const pan = new THREE.Group();
+  const panBody = mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.05, 24, 1, true), M.dark, 0, 0.028, 0);
+  panBody.material = new THREE.MeshStandardMaterial({ color: 0x20262c, metalness: 0.4, roughness: 0.55, side: THREE.DoubleSide });
+  const panBase = mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.006, 24), panBody.material, 0, 0.004, 0);
+  const oilPool = mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.004, 24),
+    new THREE.MeshStandardMaterial({ color: C.oil, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0 }), 0, 0.014, 0, false);
+  pan.add(panBody, panBase, oilPool);
+  pan.position.set(0.10, 0.001, 0.90); // starts offstage
+  pan.visible = false;
+  scene.add(pan);
+  const panHome = new THREE.Vector3(0.10, 0.001, 0.13);
+
+  // Oil stream
+  const streamGeo = new THREE.CylinderGeometry(0.006, 0.0045, 1, 8);
+  streamGeo.translate(0, -0.5, 0); // origin at top
+  const stream = mesh(streamGeo, new THREE.MeshStandardMaterial({ color: C.oil, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.95 }), 0.06, 0.31, 0.042, false);
+  stream.scale.y = 0.0001;
+  stream.visible = false;
+  scene.add(stream);
+  const STREAM_LEN = 0.29;
+
+  // 10W-40 bottle
+  const bottle = new THREE.Group();
+  const botBody = mesh(new THREE.CylinderGeometry(0.037, 0.042, 0.15, 14),
+    new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.4, metalness: 0.1 }), 0, 0.075, 0);
+  const botLabel = mesh(new THREE.CylinderGeometry(0.0385, 0.0425, 0.07, 14),
+    new THREE.MeshStandardMaterial({ color: C.lime, roughness: 0.35 }), 0, 0.07, 0);
+  const botCap = mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.03, 12),
+    new THREE.MeshStandardMaterial({ color: 0xd8dee2, metalness: 0.3, roughness: 0.4 }), 0, 0.163, 0);
+  bottle.add(botBody, botLabel, botCap);
+  hitZone(bottle, "oilBottle", 0.14, 0.26, 0.14, 0, 0.09, 0);
+  bottle.position.set(0.42, 0.50, 0.42);
+  bottle.visible = false;
+  bottle.traverse((o) => { o.userData.hit = "oilBottle"; });
+  scene.add(bottle);
+  parts.oilBottle = bottle;
+
+  /* ── Hotspot rings (pre-ride) ── */
+  function hotspot(id, x, y, z) {
+    const g = new THREE.Group();
+    const ring = mesh(new THREE.RingGeometry(0.035, 0.045, 28),
+      new THREE.MeshBasicMaterial({ color: C.limeGlow, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }), 0, 0, 0, false);
+    const dot = mesh(new THREE.CircleGeometry(0.012, 16),
+      new THREE.MeshBasicMaterial({ color: C.limeGlow, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }), 0, 0, 0, false);
+    ring.renderOrder = dot.renderOrder = 5;
+    g.add(ring, dot);
+    const zone = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), invisMat);
+    zone.userData.hit = id;
+    g.add(zone);
+    g.position.set(x, y, z);
+    g.visible = false;
+    g.userData.hit = id;
+    g.userData.isHotspot = true;
+    ring.userData.hit = dot.userData.hit = id;
+    scene.add(g);
+    return g;
+  }
+  const hotspots = {
+    hsChain: hotspot("hsChain", -0.38, 0.24, -0.12),
+    hsTires: hotspot("hsTires", 0.62, 0.33, 0.13),
+    hsCap: hotspot("hsCap", 0.268, 0.71, -0.088),
+  };
+
+  /* ════════════════════════════════════════════
+     Tween engine
+     ════════════════════════════════════════════ */
+  const tweens = [];
+  const easeOutQuart = (t) => 1 - Math.pow(1 - t, 4);
+  function tw(dur, onUpdate, onDone, ease = easeOutQuart) {
+    tweens.push({ t0: performance.now(), dur: Math.max(D(dur), 1), onUpdate, onDone, ease });
+  }
+  function delay(ms, fn) { tw(ms, () => {}, fn, (t) => t); }
+  function tickTweens(now) {
+    for (let i = tweens.length - 1; i >= 0; i--) {
+      const t = tweens[i];
+      const p = Math.min((now - t.t0) / t.dur, 1);
+      t.onUpdate(t.ease(p), p);
+      if (p >= 1) { tweens.splice(i, 1); if (t.onDone) t.onDone(); }
+    }
+  }
+
+  /* Camera fly-to. Portrait screens need more distance to fit the same subject. */
+  function aspectZoom() {
+    return camera.aspect < 1 ? Math.min(1.9, 0.95 / camera.aspect) : 1;
+  }
+  let camAnimating = false;
+  function flyTo(camPos, tgt, dur = 950) {
+    const c0 = camera.position.clone(), t0 = controls.target.clone();
+    const t1 = V3(...tgt);
+    const c1 = t1.clone().add(V3(...camPos).sub(t1).multiplyScalar(aspectZoom()));
+    camAnimating = true; controls.enabled = false;
+    tw(dur, (e) => {
+      camera.position.lerpVectors(c0, c1, e);
+      controls.target.lerpVectors(t0, t1, e);
+    }, () => { camAnimating = false; controls.enabled = true; });
+  }
+
+  /* Highlight system */
+  let glowSet = new Set();       // ids that pulse (goal targets)
+  let activeTargets = new Set(); // ids that accept clicks right now
+  const glowables = {};          // id → [materials]
+  function registerGlow(id, obj) {
+    const mats = [];
+    obj.traverse ? obj.traverse((o) => { if (o.material && !o.userData.isHotspot) mats.push(o.material); }) : mats.push(obj.material);
+    glowables[id] = mats;
+  }
+  registerGlow("drainBolt", drainBolt);
+  registerGlow("fillPlug", fillPlug);
+  registerGlow("airFilter", filterG);
+  registerGlow("seat", seat);
+  registerGlow("oilBottle", bottle);
+  registerGlow("radCap", radCap);
+  registerGlow("chain", chain);
+  registerGlow("airbox", airbox);
+
+  function setGlow(ids) {
+    // reset old
+    glowSet.forEach((id) => (glowables[id] || []).forEach((m) => { if (m.emissive) { m.emissive.setHex(0x000000); m.emissiveIntensity = 1; } }));
+    glowSet = new Set(ids);
+  }
+  function setTargets(ids) { activeTargets = new Set(ids); }
+
+  /* ════════════════════════════════════════════
+     Interaction: click vs drag, hover cursor
+     ════════════════════════════════════════════ */
+  const ray = new THREE.Raycaster();
+  const ptr = new THREE.Vector2();
+  let downPos = null;
+  let clickHandler = () => {};
+
+  function pick(e) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ptr.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    ptr.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    ray.setFromCamera(ptr, camera);
+    const hits = ray.intersectObjects(scene.children, true);
+    const ids = [];
+    for (const h of hits) {
+      let o = h.object;
+      while (o) {
+        if (o.userData && o.userData.hit && o.visible) { ids.push(o.userData.hit); break; }
+        o = o.parent;
+      }
+    }
+    // Priority: the current goal targets win even if another part is in front,
+    // so a young rider clicking "at the glow" always hits the right thing.
+    for (const id of ids) if (activeTargets.has(id)) return id;
+    return ids[0] || null;
+  }
+  renderer.domElement.addEventListener("pointerdown", (e) => { downPos = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (!downPos) return;
+    const moved = Math.hypot(e.clientX - downPos[0], e.clientY - downPos[1]);
+    downPos = null;
+    if (moved < 6) { const id = pick(e); if (id) clickHandler(id); }
+  });
+  let hoverThrottle = 0;
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    const now = performance.now();
+    if (now - hoverThrottle < 60) return;
+    hoverThrottle = now;
+    const id = pick(e);
+    renderer.domElement.style.cursor = id && (activeTargets.has(id) || activeTargets.has("*")) ? "pointer" : "grab";
+  });
+
+  /* ════════════════════════════════════════════
+     Render loop
+     ════════════════════════════════════════════ */
+  // r128 treats hex colors as linear; convert to linear-from-sRGB once so the
+  // sRGB output transform doesn't wash every dark tone toward gray.
+  {
+    const seen = new Set();
+    scene.traverse((o) => {
+      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      mats.forEach((m) => {
+        if (seen.has(m)) return;
+        seen.add(m);
+        if (m.color) m.color.convertSRGBToLinear();
+      });
+    });
+    scene.fog.color.convertSRGBToLinear();
+  }
+
+  const clock = new THREE.Clock();
+  let disposed = false;
+  function loop() {
+    if (disposed) return;
+    requestAnimationFrame(loop);
+    const now = performance.now();
+    const t = clock.getElapsedTime();
+    tickTweens(now);
+    controls.update();
+    // pulse glow
+    const pulse = RM ? 0.5 : 0.42 + 0.34 * Math.sin(t * 4.2);
+    glowSet.forEach((id) => (glowables[id] || []).forEach((m) => {
+      if (m.emissive) { m.emissive.setHex(C.limeGlow); m.emissiveIntensity = pulse; }
+    }));
+    // hotspots: billboard + pulse
+    Object.values(hotspots).forEach((h) => {
+      if (!h.visible) return;
+      h.quaternion.copy(camera.quaternion);
+      const s = RM ? 1 : 1 + 0.14 * Math.sin(t * 3.4 + h.position.x * 9);
+      h.scale.setScalar(s);
+    });
+    // bottle idle bob
+    if (bottle.visible && !RM) bottle.position.y = 0.50 + 0.012 * Math.sin(t * 2.2);
+    renderer.render(scene, camera);
+  }
+  loop();
+
+  function onResize() {
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, container.clientHeight);
+  }
+  window.addEventListener("resize", onResize);
+
+  /* ════════════════════════════════════════════
+     PART 2 — MODULE CONTROLLER (state machine)
+     ════════════════════════════════════════════ */
+  const VIEWS = {
+    home: [[1.9, 0.95, 2.1], [0, 0.5, 0]],
+    oil: [[0.8, 0.3, 1.0], [0.0, 0.31, 0.04]],
+    air: [[-1.05, 1.1, 0.95], [-0.36, 0.62, 0]],
+    pre: [[1.5, 0.85, 1.7], [0, 0.48, 0]],
+    chain: [[-0.45, 0.42, -1.05], [-0.38, 0.30, -0.1]],
+    tires: [[1.35, 0.5, 1.15], [0.55, 0.32, 0]],
+    cap: [[0.75, 0.95, -0.75], [0.268, 0.66, -0.088]],
+  };
+
+  const ctrl = {
+    module: null,
+    step: 0,
+    oilMl: 0,
+    checks: { chain: false, tires: false, coolant: false },
+    busy: false,
+
+    resetView() { flyTo(...VIEWS[this.module || "home"]); },
+
+    startModule(id) {
+      if (this.busy) return;
+      this.exitVisuals();
+      this.module = id;
+      this.step = 0;
+      if (id === "oil") {
+        flyTo(...VIEWS.oil);
+        pan.visible = true;
+        pan.position.set(0.10, 0.001, 0.90);
+        tw(900, (e) => { pan.position.lerpVectors(V3(0.10, 0.001, 0.90), panHome, e); });
+        setGlow(["drainBolt"]); setTargets(["drainBolt"]);
+        emit({
+          module: "oil", step: 1, total: 5,
+          msg: <><b>Why we do this:</b> gearbox oil keeps the clutch and transmission alive. Ride on old oil and shifts get notchy, the clutch slips, and the gearbox rattles itself apart from the inside. Bike's warm and up on the stand: warm oil drains faster. Find the glowing <b>12mm drain bolt</b> under the engine (right side, bottom of the cases) and <b>click it</b> to crack it loose.</>,
+        });
+      }
+      if (id === "air") {
+        flyTo(...VIEWS.air);
+        setGlow(["seat"]); setTargets(["seat"]);
+        emit({
+          module: "air", step: 1, total: 4,
+          msg: <><b>Why we do this:</b> the foam filter is your engine's lungs. Clogged, and the bike chokes: it runs rich, bogs off corners, and loses top-end power. Leaky, and dirt sandblasts the piston. The airbox hides under the seat. <b>Click the seat</b> to pull it off.</>,
+        });
+      }
+      if (id === "pre") {
+        flyTo(...VIEWS.pre);
+        Object.values(hotspots).forEach((h) => (h.visible = true));
+        setTargets(["hsChain", "hsTires", "hsCap", "chain", "frontTire", "rearTire", "radCap"]);
+        setGlow([]);
+        emit({
+          module: "pre", step: 1, total: 3,
+          msg: <><b>Why we do this:</b> five minutes of checks is the difference between a full day of riding and a thrown chain, a flat, or a seized engine. Three checks before every ride. <b>Click a glowing hotspot</b>: the chain, a tire, or the radiator cap. Any order you want.</>,
+          checks: { ...this.checks },
+        });
+      }
+    },
+
+    exitVisuals() {
+      setGlow([]); setTargets([]);
+      Object.values(hotspots).forEach((h) => (h.visible = false));
+      pan.visible = false;
+      bottle.visible = false;
+      stream.visible = false; stream.scale.y = 0.0001;
+      oilPool.material.opacity = 0;
+      // restore parts
+      drainBolt.visible = true; drainBolt.position.copy(drainHome);
+      fillPlug.position.set(0.035, 0.455, 0.115);
+      seat.visible = true; seat.position.copy(seatHome); seat.rotation.set(0, 0, 0);
+      seat.traverse((o) => { if (o.material) o.material.opacity = 1; });
+      filterG.position.copy(filterHome); filterG.rotation.set(0, 0, 0);
+    },
+
+    exitModule() {
+      if (this.busy) return;
+      this.exitVisuals();
+      this.module = null;
+      flyTo(...VIEWS.home);
+      emit({ module: null, msg: null, checks: { ...this.checks } });
+      setTargets(["*"]); // free-explore
+    },
+
+    /* ── Free-explore click ── */
+    freeClick(id) {
+      const fact = PART_FACTS[id];
+      if (fact) emit({ fact });
+    },
+
+    /* ── Module 1: Oil ── */
+    oilClick(id) {
+      if (this.busy) return;
+      const S = this.step;
+      if (S === 0 && id === "drainBolt") {
+        this.busy = true; this.step = 1;
+        setGlow([]); setTargets([]);
+        emit({ step: 1, msg: <>Breaking it loose... righty-tighty, <b>lefty-loosey</b>. Keep your hand clear, the oil comes out fast.</> });
+        // unscrew: spin + drop
+        const y0 = drainBolt.position.y;
+        tw(1300, (e) => {
+          drainBolt.rotation.y = e * Math.PI * 7;
+          drainBolt.position.y = y0 - e * 0.06;
+        }, () => {
+          drainBolt.visible = false;
+          stream.visible = true;
+          tw(280, (e) => { stream.scale.y = e * STREAM_LEN; });
+          tw(2800, (e) => { oilPool.material.opacity = e * 0.92; oilPool.scale.setScalar(0.4 + e * 0.6); }, () => {
+            tw(450, (e) => { stream.scale.y = (1 - e) * STREAM_LEN; }, () => { stream.visible = false; });
+            this.busy = false; this.step = 2;
+            setGlow(["drainBolt"]); setTargets(["drainBolt"]);
+            drainBolt.visible = true; // ghost back at lowered position for reinstall
+            emit({ step: 2, msg: <>Look how <b>dark</b> that oil is: clutch dust and gear wear. That's why we change it. Now <b>click the drain bolt</b> to thread it back in. Always start it <b>by hand</b> so you never cross-thread, then snug it. Don't gorilla it.</> });
+          }, (tt) => tt);
+          emit({ step: 1, msg: <>Draining... watch it pour. Let it <b>all</b> come out.</> });
+        });
+      }
+      else if (S === 2 && id === "drainBolt") {
+        this.busy = true;
+        setGlow([]); setTargets([]);
+        const y1 = drainBolt.position.y;
+        tw(900, (e) => {
+          drainBolt.rotation.y = -e * Math.PI * 7;
+          drainBolt.position.y = y1 + e * (drainHome.y - y1);
+        }, () => {
+          this.busy = false; this.step = 3;
+          setGlow(["fillPlug"]); setTargets(["fillPlug"]);
+          flyTo([0.75, 0.62, 0.95], [0.0, 0.42, 0.1], 800);
+          emit({ step: 3, msg: <>Drain bolt is snug. Now find the <b>oil fill plug</b> on the <b>clutch cover</b> (the round cover on the right side). <b>Click it</b> to open the fill hole.</> });
+        });
+      }
+      else if (S === 3 && id === "fillPlug") {
+        this.busy = true;
+        setGlow([]); setTargets([]);
+        tw(700, (e) => {
+          fillPlug.rotation.z = e * Math.PI * 5;
+          fillPlug.position.z = 0.115 + e * 0.045;
+        }, () => {
+          this.busy = false; this.step = 4;
+          bottle.visible = true;
+          setGlow(["oilBottle"]); setTargets(["oilBottle"]);
+          emit({ step: 4, showMl: true, ml: 0, msg: <>Grab the <b>10W-40</b>. The KX85 takes <b>exactly 700 ml</b>. Each click pours 100 ml. <b>Click the bottle</b> and watch the counter.</> });
+        });
+      }
+      else if (S === 4 && id === "oilBottle") {
+        this.oilMl += 100;
+        const r0 = bottle.rotation.z;
+        tw(160, (e) => { bottle.rotation.z = -0.9 * e; }, () => tw(200, (e) => { bottle.rotation.z = -0.9 * (1 - e); }));
+        if (this.oilMl >= 700) {
+          this.step = 5;
+          emit({ step: 4, showMl: true, ml: 700, msg: <><b>Perfect: 700 ml.</b> Not 690, not 750. Now <b>click the fill plug</b> to close it up.</> });
+          setGlow(["fillPlug"]); setTargets(["fillPlug", "oilBottle"]);
+        } else {
+          emit({ step: 4, showMl: true, ml: this.oilMl, msg: <>Keep going... steady pours, no glugging. <b>{700 - this.oilMl} ml to go.</b></> });
+        }
+      }
+      else if (S === 5 && id === "oilBottle") {
+        // Overfill attempt
+        if (!RM) { const p0 = bottle.position.x; tw(320, (e) => { bottle.position.x = p0 + Math.sin(e * Math.PI * 4) * 0.02; }, () => { bottle.position.x = p0; }); }
+        emit({ step: 4, showMl: true, ml: 700, over: true, msg: <><span className="warn">STOP. 700 ml is the spec.</span> More oil is NOT better: overfilling makes the clutch drag and pushes oil past the seals. <b>Click the fill plug</b> to close it.</> });
+      }
+      else if (S === 5 && id === "fillPlug") {
+        this.busy = true;
+        setGlow([]); setTargets([]);
+        bottle.visible = false;
+        tw(700, (e) => {
+          fillPlug.rotation.z = -e * Math.PI * 5;
+          fillPlug.position.z = 0.16 - e * 0.045;
+        }, () => {
+          this.busy = false;
+          tw(700, (e) => { pan.position.lerpVectors(panHome, V3(0.10, 0.001, 0.90), e); }, () => { pan.visible = false; });
+          emit({ module: null, step: 5, showMl: false, done: "oil", msg: <><b>Oil change complete.</b> Wipe the cases clean so you can spot leaks, and check the bolt after your first ride. Fresh oil every 5 hours of riding keeps the gearbox happy. Skip it and you'll feel it: a slipping clutch, crunchy shifts, and a rattle that gets expensive fast.</> });
+          this.module = null;
+          delay(400, () => flyTo(...VIEWS.home));
+          setTargets(["*"]);
+        });
+      }
+    },
+
+    /* ── Module 2: Airbox ── */
+    airClick(id) {
+      if (this.busy) return;
+      const S = this.step;
+      if (S === 0 && id === "seat") {
+        this.busy = true;
+        setGlow([]); setTargets([]);
+        const p0 = seat.position.clone();
+        tw(900, (e) => {
+          seat.position.set(p0.x - e * 0.45, p0.y + e * 0.28, p0.z);
+          seat.rotation.z = e * 0.35;
+          seat.traverse((o) => { if (o.material) o.material.opacity = 1 - e * 0.85; });
+        }, () => {
+          this.busy = false; this.step = 1;
+          setGlow(["airFilter"]); setTargets(["airFilter"]);
+          emit({ step: 2, msg: <>There's the airbox. See that <b>brown, filthy foam filter</b>? A 2-stroke that breathes dirt scores its piston in a weekend. <b>Click the filter</b> to pull it off the cage.</> });
+        });
+      }
+      else if (S === 1 && id === "airFilter") {
+        this.busy = true;
+        setGlow([]); setTargets([]);
+        const p0 = filterG.position.clone();
+        tw(800, (e) => {
+          filterG.position.set(p0.x + e * 0.05, p0.y + e * 0.28, p0.z + e * 0.22);
+          filterG.rotation.z = e * 0.4;
+        }, () => {
+          emit({ step: 2, msg: <>Washing it in filter cleaner, squeezing it dry (<b>never twist foam</b>, it tears), then working in fresh foam-filter oil...</> });
+          // cleaning: color lerp
+          const c0 = new THREE.Color(C.filterDirty).convertSRGBToLinear(), c1 = new THREE.Color(C.filterClean).convertSRGBToLinear();
+          tw(2200, (e) => { filtMat.color.lerpColors(c0, c1, e); }, () => {
+            // grease ring appears
+            tw(700, (e) => { greaseMat.opacity = e; }, () => {
+              this.busy = false; this.step = 2;
+              setGlow(["airFilter"]); setTargets(["airFilter"]);
+              emit({ step: 3, msg: <>Clean. See the <b>blue ring</b>? That's <b>rim grease</b> on the sealing lip: it makes an airtight seal so dust can't sneak around the edge. <b>Click the filter</b> to slide it back onto the cage.</> });
+            });
+          }, (tt) => tt);
+        });
+      }
+      else if (S === 2 && id === "airFilter") {
+        this.busy = true;
+        setGlow([]); setTargets([]);
+        const p1 = filterG.position.clone();
+        tw(800, (e) => {
+          filterG.position.lerpVectors(p1, filterHome, e);
+          filterG.rotation.z = 0.4 * (1 - e);
+        }, () => {
+          this.busy = false; this.step = 3;
+          setGlow(["airbox"]); setTargets(["airbox", "seat"]);
+          emit({ step: 4, msg: <>Seated on the cage, lip greased. Last step: <b>click the airbox</b> to drop the seat back on and bolt it down.</> });
+        });
+      }
+      else if (S === 3 && (id === "airbox" || id === "seat")) {
+        this.busy = true;
+        setGlow([]); setTargets([]);
+        const pCur = seat.position.clone();
+        tw(800, (e) => {
+          seat.position.lerpVectors(pCur, seatHome, e);
+          seat.rotation.z = 0.35 * (1 - e);
+          seat.traverse((o) => { if (o.material) o.material.opacity = 0.15 + e * 0.85; });
+        }, () => {
+          this.busy = false;
+          emit({ module: null, step: 4, done: "air", msg: <><b>Airbox serviced.</b> Clean filter = full power and a happy top end. A choked filter makes the bike gutless; a bad seal lets dust grind the engine down. On a dusty track, clean it after <b>every ride day</b>.</> });
+          this.module = null;
+          delay(400, () => flyTo(...VIEWS.home));
+          setTargets(["*"]);
+        });
+      }
+    },
+
+    /* ── Module 3: Pre-ride ── */
+    preClick(id) {
+      if (this.busy) return;
+      if (id === "hsChain" || id === "chain") {
+        flyTo(...VIEWS.chain, 800);
+        emit({
+          card: "chain",
+          msg: <>Push the <b>bottom run of the chain</b> up and down, midway between the sprockets. You want about <b>3 fingers of movement</b> (roughly 50 mm). Too tight, and it destroys sprockets and the countershaft bearing. Too loose, and it slaps, rattles against the swingarm, and can derail on a landing.</>,
+        });
+      }
+      else if (id === "hsTires" || id === "frontTire" || id === "rearTire") {
+        flyTo(...VIEWS.tires, 800);
+        emit({
+          card: "tires",
+          msg: <>Check both tires with a gauge: about <b>14.5 PSI (100 kPa)</b> front and rear. Soft mud? Drop a touch. Hardpack and rocks? Add a touch. Squishy tires fold in corners and pinch-flat on hard landings; rock-hard tires bounce off everything and never hook up.</>,
+        });
+      }
+      else if (id === "hsCap" || id === "radCap") {
+        flyTo(...VIEWS.cap, 800);
+        emit({
+          card: "coolant",
+          msg: <><span className="warn">NEVER open the radiator cap on a hot engine.</span> Cold engine only: the coolant should sit right at the <b>bottom of the filler neck</b>. Low? Top up with 50/50 premix coolant, and find out where it went. Run low and the engine overheats, and an overheated 2-stroke can seize mid-moto.</>,
+        });
+      }
+    },
+
+    runCheck(kind) {
+      if (this.busy) return;
+      this.busy = true;
+      if (kind === "chain") {
+        tw(950, (e, p) => { chain.position.y = Math.sin(p * Math.PI * 3) * 0.014; }, () => {
+          chain.position.y = 0;
+          this.finishCheck("chain", <><b>Chain: good.</b> 3 fingers of slack, links move free, no tight spots.</>);
+        }, (t) => t);
+      }
+      if (kind === "tires") {
+        const s0 = 1;
+        tw(700, (e, p) => {
+          const sq = 1 - Math.sin(p * Math.PI) * 0.05;
+          frontWheel.scale.y = rearWheel.scale.y = sq;
+        }, () => {
+          frontWheel.scale.y = rearWheel.scale.y = s0;
+          this.finishCheck("tires", <><b>Tires: good.</b> 14.5 PSI both ends, no cuts, spokes tight.</>);
+        }, (t) => t);
+      }
+      if (kind === "coolant") {
+        tw(600, (e, p) => { radCap.rotation.y = Math.sin(p * Math.PI * 4) * 0.4; }, () => {
+          radCap.rotation.y = 0;
+          this.finishCheck("coolant", <><b>Coolant: good.</b> Level right at the filler neck, engine stone cold when you checked. Smart.</>);
+        }, (t) => t);
+      }
+    },
+
+    finishCheck(kind, doneMsg) {
+      this.busy = false;
+      this.checks[kind] = true;
+      const hsMap = { chain: "hsChain", tires: "hsTires", coolant: "hsCap" };
+      hotspots[hsMap[kind]].visible = false;
+      const allDone = this.checks.chain && this.checks.tires && this.checks.coolant;
+      if (allDone) {
+        Object.values(hotspots).forEach((h) => (h.visible = false));
+        emit({ module: null, card: null, checks: { ...this.checks }, done: "pre", msg: <><b>Pre-ride inspection complete.</b> Chain, tires, coolant: all green. Gear up, ride hard, have fun.</> });
+        this.module = null;
+        delay(400, () => flyTo(...VIEWS.home));
+        setTargets(["*"]);
+      } else {
+        flyTo(...VIEWS.pre, 800);
+        emit({ card: null, checks: { ...this.checks }, msg: <>{doneMsg} Now hit the next hotspot.</> });
+      }
+    },
+
+    handleClick(id) {
+      if (this.module === "oil") this.oilClick(id);
+      else if (this.module === "air") this.airClick(id);
+      else if (this.module === "pre") this.preClick(id);
+      else this.freeClick(id);
+    },
+  };
+
+  clickHandler = (id) => ctrl.handleClick(id);
+  setTargets(["*"]);
+
+  window.__kx = { camera, parts, ctrl, renderer, hotspots, extra: { bottle, drainBolt, fillPlug } };
+
+  ctrl.dispose = () => {
+    disposed = true;
+    window.removeEventListener("resize", onResize);
+    renderer.dispose();
+    container.removeChild(renderer.domElement);
+  };
+  return ctrl;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   PART 3 — REACT HUD
+   ════════════════════════════════════════════════════════════════ */
+
+const MODULES = [
+  {
+    id: "oil", name: "Transmission Oil Change",
+    spec: <><b>10W-40</b> · exactly <b>700 ml</b> · 12mm drain bolt</>,
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3c3.5 4.5 6 7.8 6 11a6 6 0 0 1-12 0c0-3.2 2.5-6.5 6-11z" />
+      </svg>
+    ),
+  },
+  {
+    id: "air", name: "Airbox & Filter Service",
+    spec: <>Foam filter · filter oil · <b>rim grease seal</b></>,
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d="M4 8h10a3 3 0 1 0-3-3" /><path d="M4 13h14a3 3 0 1 1-3 3" /><path d="M4 18h7" />
+      </svg>
+    ),
+  },
+  {
+    id: "pre", name: "Pre-Ride Inspection",
+    spec: <>Chain slack · tire PSI · coolant level</>,
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 10l2.5 2.5L15.5 8" /><path d="M8 16h8" />
+      </svg>
+    ),
+  },
+];
+
+const CHECK_LABELS = { chain: "Chain slack", tires: "Tire PSI", coolant: "Coolant" };
+
+function App() {
+  const wrapRef = useRef(null);
+  const ctrlRef = useRef(null);
+  const [ui, setUi] = useState({
+    module: null, step: 0, total: 0, msg: null, fact: null,
+    showMl: false, ml: 0, over: false, card: null,
+    checks: { chain: false, tires: false, coolant: false },
+    completed: { oil: false, air: false, pre: false },
+  });
+  const factTimer = useRef(null);
+
+  useEffect(() => {
+    const emit = (patch) => setUi((prev) => {
+      const next = { ...prev, ...patch, over: patch.over || false };
+      if (patch.done) next.completed = { ...prev.completed, [patch.done]: true };
+      if (patch.fact) {
+        clearTimeout(factTimer.current);
+        factTimer.current = setTimeout(() => setUi((p) => ({ ...p, fact: null })), 5200);
+      }
+      return next;
+    });
+    const ctrl = makeScene(document.getElementById("canvas-wrap"), emit);
+    ctrlRef.current = ctrl;
+    return () => ctrl.dispose();
+  }, []);
+
+  const ctrl = () => ctrlRef.current;
+  const start = (id) => { setUi((p) => ({ ...p, fact: null, card: null })); ctrl().startModule(id); };
+  const exit = () => ctrl().exitModule();
+  const allDone = ui.completed.oil && ui.completed.air && ui.completed.pre;
+
+  return (
+    <>
+      {/* Top bar */}
+      <div className="topbar">
+        <div className="brand">
+          <h1>KX85 <em>Shop</em></h1>
+          <span className="sub">Kawasaki KX85 · 2-stroke maintenance trainer</span>
+        </div>
+        <div className="progress" title="Modules completed">
+          {MODULES.map((m, i) => (
+            <div key={m.id} className={"prog-dot" + (ui.completed[m.id] ? " done" : "")}>
+              {ui.completed[m.id] ? "✓" : i + 1}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Module panel */}
+      <div className="panel">
+        {MODULES.map((m) => {
+          const status = ui.completed[m.id] ? "done" : ui.module === m.id ? "now" : null;
+          return (
+            <button
+              key={m.id}
+              className={"mod-card" + (ui.module === m.id ? " active" : "")}
+              disabled={ui.module !== null && ui.module !== m.id}
+              onClick={() => (ui.module === m.id ? exit() : start(m.id))}
+            >
+              <div className="mod-head">
+                <span style={{ color: "var(--lime)" }}>{m.icon}</span>
+                <span className="name">{m.name}</span>
+                {status && <span className={"badge " + status}>{status === "done" ? "DONE" : "NOW"}</span>}
+              </div>
+              <div className="mod-spec">{m.spec}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* All-done banner */}
+      {allDone && <div className="banner">🏁 Bike's ready to ride. Gear up!</div>}
+
+      {/* Free-explore hint */}
+      {!ui.module && !ui.msg && !ui.fact && (
+        <div className="hint">Drag to spin the bike · scroll to zoom · click parts to learn what they do</div>
+      )}
+
+      {/* Instruction bar */}
+      {(ui.msg || ui.fact) && (
+        <div className="instruct">
+          {ui.module && (
+            <div className="step-label">
+              <span>
+                {MODULES.find((m) => m.id === ui.module)?.name}
+                {ui.total > 0 && ui.module !== "pre" ? ` · Step ${ui.step} of ${ui.total}` : ""}
+              </span>
+              <button className="btn ghost" style={{ padding: "3px 10px", fontSize: 11 }} onClick={exit}>
+                Exit
+              </button>
+            </div>
+          )}
+          <div className="msg">{ui.module ? ui.msg : (ui.fact || ui.msg)}</div>
+
+          {/* Oil counter */}
+          {ui.showMl && (
+            <div className="counter">
+              <div className="ml">
+                {ui.ml}<small> / 700 ml</small>
+              </div>
+              <div className="meter">
+                <div className={ui.over ? "over" : ""} style={{ width: Math.min((ui.ml / 700) * 100, 100) + "%" }} />
+              </div>
+            </div>
+          )}
+
+          {/* Pre-ride check cards */}
+          {ui.card && (
+            <div className="btn-row">
+              <button className="btn primary" onClick={() => { setUi((p) => ({ ...p, card: null })); ctrl().runCheck(ui.card); }}>
+                {ui.card === "chain" ? "Test the slack" : ui.card === "tires" ? "Check pressure" : "Check level (engine cold)"}
+              </button>
+            </div>
+          )}
+
+          {/* Pre-ride progress chips */}
+          {ui.module === "pre" && (
+            <div className="checks">
+              {Object.entries(CHECK_LABELS).map(([k, label]) => (
+                <span key={k} className={"check-chip" + (ui.checks[k] ? " ok" : "")}>
+                  {ui.checks[k] ? "✓" : "○"} {label}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Corner utilities */}
+      <div className="corner">
+        <button className="icon-btn" title="Reset camera view" onClick={() => ctrl().resetView()}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" />
+          </svg>
+        </button>
+      </div>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
